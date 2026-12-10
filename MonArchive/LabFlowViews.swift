@@ -64,6 +64,9 @@ struct LabRootView: View {
             }
         }
         .background(BrandColor.archiveIvory.ignoresSafeArea())
+        // Fixed colors: dark ink text on the ivory palette, never affected by Dark Mode.
+        .foregroundStyle(BrandColor.inkBlack)
+        .environment(\.colorScheme, .light)
         // Making a collage uses the whole screen (bottom buttons, editor
         // tools); the tab bar comes back on the Lab home page.
         .preference(key: MonoTabBarHiddenKey.self, value: step != .home)
@@ -86,10 +89,12 @@ private struct LabHomeView: View {
                             .foregroundStyle(BrandColor.collectedRed)
                         Text("Make from\nwhat you keep.")
                             .monoTitle(44, tracking: -1.1)
+                            .foregroundStyle(BrandColor.inkBlack)
                     }
                     Spacer()
                     Image(systemName: "wand.and.stars")
                         .font(.system(size: 29, weight: .light))
+                        .foregroundStyle(BrandColor.inkBlack)
                 }
 
                 Button(action: onNew) {
@@ -163,8 +168,23 @@ private struct LabCanvasSetupView: View {
 
     @State private var backgroundPhoto: PhotosPickerItem?
     @State private var customColor = Color(labHex: 0xF3F0E9)
+    // The full photo the user picked, plus how they framed it on the canvas.
+    @State private var originalPhoto: UIImage?
+    @State private var photoScale: CGFloat = 1
+    @State private var photoOffset: CGSize = .zero
+    @State private var showingAdjust = false
+    // What to go back to if the user taps BACK right after picking a new photo.
+    @State private var isNewPhoto = false
+    @State private var previousBackground: LabBackground?
+    @State private var previousPhoto: UIImage?
+    @State private var previousScale: CGFloat = 1
+    @State private var previousOffset: CGSize = .zero
 
     private let brandColors: [UInt32] = [0xFFFFFF, 0x000000, 0xF3F0E9, 0xB84631, 0xD5B99C]
+
+    private var isPhotoSelected: Bool {
+        project.background.kind == .photo && project.background.imageData != nil
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -206,6 +226,8 @@ private struct LabCanvasSetupView: View {
                             Button {
                                 project.background = LabBackground(kind: .solid, colorHex: hex)
                                 customColor = Color(labHex: hex)
+                                // Forget the last photo so choosing it again works.
+                                backgroundPhoto = nil
                             } label: {
                                 Circle()
                                     .fill(Color(labHex: hex))
@@ -223,28 +245,77 @@ private struct LabCanvasSetupView: View {
                             .labelsHidden()
                             .frame(width: 44, height: 44)
                             .onChange(of: customColor) { _, color in
-                                project.background = LabBackground(kind: .solid, colorHex: color.labUInt32)
+                                let hex = color.labUInt32
+                                // A preset circle also updates this picker; don't overwrite
+                                // the preset with a slightly different converted value.
+                                if project.background.kind == .solid,
+                                   Color(labHex: project.background.colorHex).labUInt32 == hex {
+                                    return
+                                }
+                                project.background = LabBackground(kind: .solid, colorHex: hex)
+                                backgroundPhoto = nil
                             }
                     }
 
                     HStack(spacing: 12) {
                         PhotosPicker(selection: $backgroundPhoto, matching: .images) {
-                            Label("UPLOAD PHOTO", systemImage: "photo")
-                                .monoLabel(10)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 52)
-                                .background(Color.white.opacity(0.7), in: RoundedRectangle(cornerRadius: 16))
+                            HStack(spacing: 8) {
+                                if isPhotoSelected,
+                                   let data = project.background.imageData,
+                                   let thumbnail = UIImage(data: data) {
+                                    Image(uiImage: thumbnail)
+                                        .resizable()
+                                        .scaledToFill()
+                                        .frame(width: 30, height: 30)
+                                        .clipShape(RoundedRectangle(cornerRadius: 7))
+                                } else {
+                                    Image(systemName: "photo")
+                                }
+                                Text("PHOTO BACKGROUND")
+                            }
+                            .monoLabel(10)
+                            .foregroundStyle(BrandColor.inkBlack)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 52)
+                            .background(Color.white.opacity(0.7), in: RoundedRectangle(cornerRadius: 16))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 16)
+                                    .stroke(isPhotoSelected ? BrandColor.collectedRed : .clear, lineWidth: 1.5)
+                            }
                         }
                         .buttonStyle(.plain)
 
                         Button {
                             project.background = LabBackground(kind: .transparent, colorHex: 0)
+                            // Forget the last photo so choosing it again works.
+                            backgroundPhoto = nil
+                            Haptics.selection()
                         } label: {
                             Label("TRANSPARENT", systemImage: "checkerboard.rectangle")
                                 .monoLabel(10)
+                                .foregroundStyle(BrandColor.inkBlack)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 52)
                                 .background(Color.white.opacity(0.7), in: RoundedRectangle(cornerRadius: 16))
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 16)
+                                        .stroke(project.background.kind == .transparent ? BrandColor.collectedRed : .clear, lineWidth: 1.5)
+                                }
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    if isPhotoSelected, originalPhoto != nil {
+                        Button {
+                            isNewPhoto = false
+                            showingAdjust = true
+                        } label: {
+                            Label("ADJUST PHOTO POSITION", systemImage: "crop")
+                                .monoLabel(10)
+                                .foregroundStyle(BrandColor.inkBlack)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 44)
+                                .background(Color.white.opacity(0.7), in: RoundedRectangle(cornerRadius: 14))
                         }
                         .buttonStyle(.plain)
                     }
@@ -252,13 +323,75 @@ private struct LabCanvasSetupView: View {
                 .padding(24)
             }
 
-            MonoPrimaryButton(title: "CHOOSE FROM COLLECTION", action: onContinue)
+            MonoPrimaryButton(title: "ADD OBJECTS FROM COLLECTION", action: onContinue)
                 .padding(20)
         }
         .task(id: backgroundPhoto) {
-            guard let data = try? await backgroundPhoto?.loadTransferable(type: Data.self) else { return }
-            project.background = LabBackground(kind: .photo, colorHex: 0, imageData: data)
+            guard let data = try? await backgroundPhoto?.loadTransferable(type: Data.self),
+                  let image = UIImage(data: data) else { return }
+            previousBackground = project.background
+            previousPhoto = originalPhoto
+            previousScale = photoScale
+            previousOffset = photoOffset
+            isNewPhoto = true
+            originalPhoto = image
+            photoScale = 1
+            photoOffset = .zero
+            applyPhotoBackground()
+            Haptics.selection()
+            // Let the user frame the photo right away.
+            showingAdjust = true
         }
+        .onChange(of: project.format) { _, _ in
+            // New canvas shape: fill it again from the center.
+            guard isPhotoSelected, originalPhoto != nil else { return }
+            photoScale = 1
+            photoOffset = .zero
+            applyPhotoBackground()
+        }
+        .fullScreenCover(isPresented: $showingAdjust) {
+            if let photoToAdjust = originalPhoto {
+                LabBackgroundAdjustView(
+                    image: photoToAdjust,
+                    aspectRatio: project.format.aspectRatio,
+                    initialScale: photoScale,
+                    initialOffset: photoOffset,
+                    onCancel: {
+                        if isNewPhoto {
+                            // Undo picking this photo: restore the earlier background.
+                            if let previousBackground { project.background = previousBackground }
+                            originalPhoto = previousPhoto
+                            photoScale = previousScale
+                            photoOffset = previousOffset
+                            isNewPhoto = false
+                            // Forget this pick so choosing the same photo again still works.
+                            backgroundPhoto = nil
+                        }
+                        showingAdjust = false
+                    },
+                    onDone: { scale, offset in
+                        photoScale = scale
+                        photoOffset = offset
+                        applyPhotoBackground()
+                        isNewPhoto = false
+                        showingAdjust = false
+                    }
+                )
+            }
+        }
+    }
+
+    /// Renders the framed part of the photo as the canvas background.
+    private func applyPhotoBackground() {
+        guard let originalPhoto else { return }
+        let framed = LabBackgroundCrop.render(
+            originalPhoto,
+            aspectRatio: project.format.aspectRatio,
+            scale: photoScale,
+            offset: photoOffset
+        )
+        guard let data = framed.jpegData(compressionQuality: 0.9) else { return }
+        project.background = LabBackground(kind: .photo, colorHex: 0, imageData: data)
     }
 }
 
@@ -278,7 +411,7 @@ struct LabCollectionPickerView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            LabNavigationHeader(title: "YOUR COLLECTION", onBack: onBack)
+            LabNavigationHeader(title: "ADD OBJECTS", onBack: onBack)
             TextField("Search objects or categories", text: $query)
                 .monoBody(15)
                 .padding(.horizontal, 16)
@@ -342,7 +475,40 @@ struct LabCollectionPickerView: View {
     }
 }
 
-private struct LabCutoutQueueView: View {
+/// Pick objects, then choose ORIGINAL or CUTOUT for each one.
+/// Used when adding more objects from inside the editor.
+struct LabAddObjectsFlow: View {
+    var provider: any LabCollectionProviding
+    let onCancel: () -> Void
+    let onComplete: ([LabCollectionItem], [LabElement]) -> Void
+
+    @State private var pickedItems: [LabCollectionItem] = []
+
+    // Written out so LabEditorViews can create it.
+    init(
+        provider: any LabCollectionProviding,
+        onCancel: @escaping () -> Void,
+        onComplete: @escaping ([LabCollectionItem], [LabElement]) -> Void
+    ) {
+        self.provider = provider
+        self.onCancel = onCancel
+        self.onComplete = onComplete
+    }
+
+    var body: some View {
+        if pickedItems.isEmpty {
+            LabCollectionPickerView(provider: provider, onBack: onCancel) { items in
+                pickedItems = items
+            }
+        } else {
+            LabCutoutQueueView(items: pickedItems, onBack: { pickedItems = [] }) { elements in
+                onComplete(pickedItems, elements)
+            }
+        }
+    }
+}
+
+struct LabCutoutQueueView: View {
     let items: [LabCollectionItem]
     let onBack: () -> Void
     let onComplete: ([LabElement]) -> Void
@@ -430,6 +596,8 @@ private struct LabCutoutQueueView: View {
         isProcessing = true
         errorMessage = nil
         cutout = nil
+        // Each object starts on the cutout version; the user can switch to ORIGINAL.
+        showsOriginal = false
         do {
             cutout = try await LabCutoutService.removeBackground(from: item.image)
         } catch {
@@ -439,7 +607,8 @@ private struct LabCutoutQueueView: View {
     }
 
     private func addCurrent() {
-        let image = cutout ?? item.image
+        // Add exactly the version the user chose in the ORIGINAL / CUTOUT PREVIEW switch.
+        let image = showsOriginal ? item.image : (cutout ?? item.image)
         completed.append(LabElement(
             type: .image,
             name: item.name,
@@ -663,5 +832,207 @@ private extension Color {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         uiColor.getRed(&r, green: &g, blue: &b, alpha: &a)
         return (UInt32(r * 255) << 16) | (UInt32(g * 255) << 8) | UInt32(b * 255)
+    }
+}
+
+
+// MARK: - Photo background framing
+
+/// Offsets are stored as a fraction of the canvas width / height,
+/// so the framing is the same on screen and in the exported image.
+enum LabBackgroundCrop {
+    static func clamped(offset: CGSize, scale: CGFloat, imageSize: CGSize, frame: CGSize) -> CGSize {
+        guard frame.width > 0, frame.height > 0, imageSize.width > 0, imageSize.height > 0 else { return .zero }
+        let base = max(frame.width / imageSize.width, frame.height / imageSize.height)
+        let shown = CGSize(width: imageSize.width * base * scale, height: imageSize.height * base * scale)
+        let maxX = max(0, (shown.width - frame.width) / 2) / frame.width
+        let maxY = max(0, (shown.height - frame.height) / 2) / frame.height
+        return CGSize(
+            width: min(max(offset.width, -maxX), maxX),
+            height: min(max(offset.height, -maxY), maxY)
+        )
+    }
+
+    static func render(_ image: UIImage, aspectRatio: CGFloat, scale: CGFloat, offset: CGSize) -> UIImage {
+        let width: CGFloat = 1500
+        let size = CGSize(width: width, height: width / max(aspectRatio, 0.01))
+        let safeOffset = clamped(offset: offset, scale: scale, imageSize: image.size, frame: size)
+        let base = max(size.width / image.size.width, size.height / image.size.height)
+        let shown = CGSize(width: image.size.width * base * scale, height: image.size.height * base * scale)
+        let rect = CGRect(
+            x: (size.width - shown.width) / 2 + safeOffset.width * size.width,
+            y: (size.height - shown.height) / 2 + safeOffset.height * size.height,
+            width: shown.width,
+            height: shown.height
+        )
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            image.draw(in: rect)
+        }
+    }
+}
+
+/// Full-screen editor: pinch to zoom and drag to choose which part of the
+/// photo fills the canvas.
+private struct LabBackgroundAdjustView: View {
+    let image: UIImage
+    let aspectRatio: CGFloat
+    let initialScale: CGFloat
+    let initialOffset: CGSize
+    let onCancel: () -> Void
+    let onDone: (CGFloat, CGSize) -> Void
+
+    @State private var scale: CGFloat = 1
+    @State private var offset: CGSize = .zero
+    @State private var pinch: CGFloat = 1
+    @State private var drag: CGSize = .zero
+    @State private var frameSize: CGSize = .zero
+
+    private var liveScale: CGFloat { min(max(scale * pinch, 1), 5) }
+
+    private var liveOffset: CGSize {
+        guard frameSize.width > 0, frameSize.height > 0 else { return offset }
+        let moved = CGSize(
+            width: offset.width + drag.width / frameSize.width,
+            height: offset.height + drag.height / frameSize.height
+        )
+        return LabBackgroundCrop.clamped(offset: moved, scale: liveScale, imageSize: image.size, frame: frameSize)
+    }
+
+    var body: some View {
+        NavigationStack {
+            adjustContent
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(BrandColor.archiveIvory, for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(action: onCancel) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "chevron.left")
+                                    .font(.system(size: 15, weight: .semibold))
+                                Text("BACK").monoLabel(13)
+                            }
+                            .foregroundStyle(BrandColor.inkBlack)
+                        }
+                        .accessibilityLabel("Back")
+                    }
+                    ToolbarItem(placement: .principal) {
+                        Text("ADJUST BACKGROUND")
+                            .monoLabel(13, tracking: 1.1)
+                            .foregroundStyle(BrandColor.inkBlack)
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button { onDone(liveScale, liveOffset) } label: {
+                            Text("DONE")
+                                .monoLabel(13)
+                                .foregroundStyle(BrandColor.collectedRed)
+                        }
+                    }
+                }
+        }
+        .environment(\.colorScheme, .light)
+        .onAppear {
+            scale = initialScale
+            offset = initialOffset
+        }
+    }
+
+    private var adjustContent: some View {
+        VStack(spacing: 0) {
+            GeometryReader { proxy in
+                adjustCanvas(in: proxy.size)
+            }
+
+            Text("Pinch to zoom · Drag to move")
+                .monoBody(13)
+                .foregroundStyle(BrandColor.catalogGray)
+                .padding(.vertical, 18)
+        }
+        .background(BrandColor.archiveIvory.ignoresSafeArea())
+    }
+
+    private func frameRect(in container: CGSize) -> CGSize {
+        fitted(CGSize(width: container.width - 48, height: container.height - 48))
+    }
+
+    private func shownSize(for frame: CGSize) -> CGSize {
+        guard image.size.width > 0, image.size.height > 0 else { return frame }
+        let base: CGFloat = max(frame.width / image.size.width, frame.height / image.size.height)
+        return CGSize(width: image.size.width * base * liveScale, height: image.size.height * base * liveScale)
+    }
+
+    private func photoCenter(in container: CGSize, frame: CGSize) -> CGPoint {
+        let x: CGFloat = container.width / 2 + liveOffset.width * frame.width
+        let y: CGFloat = container.height / 2 + liveOffset.height * frame.height
+        return CGPoint(x: x, y: y)
+    }
+
+    private func adjustCanvas(in container: CGSize) -> some View {
+        let frame: CGSize = frameRect(in: container)
+        let shown: CGSize = shownSize(for: frame)
+        let center: CGPoint = photoCenter(in: container, frame: frame)
+        let middle = CGPoint(x: container.width / 2, y: container.height / 2)
+
+        return ZStack {
+            // Faded photo outside the canvas, so you can see what's cut off.
+            Image(uiImage: image)
+                .resizable()
+                .frame(width: shown.width, height: shown.height)
+                .position(center)
+                .opacity(0.3)
+
+            // The part that will be on the canvas.
+            Image(uiImage: image)
+                .resizable()
+                .frame(width: shown.width, height: shown.height)
+                .position(center)
+                .mask(
+                    Rectangle()
+                        .frame(width: frame.width, height: frame.height)
+                        .position(middle)
+                )
+
+            Rectangle()
+                .stroke(BrandColor.collectedRed, lineWidth: 1.5)
+                .frame(width: frame.width, height: frame.height)
+                .position(middle)
+                .allowsHitTesting(false)
+        }
+        .frame(width: container.width, height: container.height)
+        .clipped()
+        .contentShape(Rectangle())
+        .gesture(adjustGesture)
+        .onAppear { frameSize = frame }
+        .onChange(of: container) { _, newValue in frameSize = frameRect(in: newValue) }
+    }
+
+    private var adjustGesture: some Gesture {
+        SimultaneousGesture(
+            DragGesture()
+                .onChanged { value in drag = value.translation }
+                .onEnded { _ in
+                    offset = liveOffset
+                    drag = .zero
+                },
+            MagnificationGesture()
+                .onChanged { value in pinch = value }
+                .onEnded { _ in
+                    scale = liveScale
+                    pinch = 1
+                    offset = LabBackgroundCrop.clamped(offset: offset, scale: scale, imageSize: image.size, frame: frameSize)
+                }
+        )
+    }
+
+    private func fitted(_ available: CGSize) -> CGSize {
+        guard available.width > 0, available.height > 0 else { return .zero }
+        let widthFromHeight = available.height * aspectRatio
+        if widthFromHeight <= available.width {
+            return CGSize(width: widthFromHeight, height: available.height)
+        }
+        return CGSize(width: available.width, height: available.width / aspectRatio)
     }
 }

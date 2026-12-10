@@ -5,6 +5,7 @@ import UIKit
 
 struct CreateFlowView: View {
     @EnvironmentObject private var store: CollectionStore
+    @Environment(\.openURL) private var openURL
     let onSaved: () -> Void
     /// Shows a close button when set (Create is presented full screen).
     var onCancel: (() -> Void)? = nil
@@ -16,6 +17,11 @@ struct CreateFlowView: View {
     @State private var croppedImageData: Data?
     @State private var isLoadingPhoto = false
     @State private var showPhotoError = false
+    @State private var choosingPhotoSource = false
+    @State private var showingLibrary = false
+    @State private var showingCamera = false
+    @State private var showCameraError = false
+    @State private var cameraAccessDenied = false
 
     @State private var selectedCategory: CollectionCategory?
     @State private var selectedCollectionID: UUID?
@@ -64,11 +70,36 @@ struct CreateFlowView: View {
         .sheet(isPresented: $showingNewCollection) {
             NewPersonalCollectionSheet { collection in selectedCollectionID = collection.id }
         }
+        .confirmationDialog("Add a photo", isPresented: $choosingPhotoSource, titleVisibility: .visible) {
+            Button("Take Photo") { openCamera() }
+            Button("Choose from Library") { showingLibrary = true }
+            Button("Cancel", role: .cancel) {}
+        }
+        .photosPicker(isPresented: $showingLibrary, selection: $selectedPhoto, matching: .images)
+        .fullScreenCover(isPresented: $showingCamera) {
+            CameraPicker { image in
+                selectedPhoto = nil
+                usePhoto(image, captureDate: .now)
+            }
+            .ignoresSafeArea()
+        }
+        .alert("Camera unavailable", isPresented: $showCameraError) {
+            if cameraAccessDenied {
+                Button("Open Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(cameraAccessDenied
+                 ? "Allow camera access in Settings to take a photo. You can also choose a photo from your library."
+                 : "This device does not have an available camera. You can choose a photo from your library.")
+        }
         .onAppear {
             if selectedCollectionID == nil { selectedCollectionID = store.onboardingPreferredCollectionID }
         }
         .onChange(of: selectedCollectionID) { _, id in
-            if let id, let collection = store.personalCollection(id: id), selectedCategory == nil {
+            if let id, let collection = store.personalCollection(id: id) {
                 selectedCategory = collection.layout
             }
         }
@@ -123,18 +154,35 @@ struct CreateFlowView: View {
             VStack(alignment: .leading, spacing: 30) {
                 pageHeader
                 VStack(alignment: .leading, spacing: 12) {
-                    Picker("Save to collection", selection: $selectedCollectionID) {
-                        Text("Unfiled").tag(nil as UUID?)
-                        ForEach(store.visibleCollections(including: selectedCollectionID)) { collection in
-                            Text(collection.name).tag(Optional(collection.id))
+                    Menu {
+                        Picker("Save to collection", selection: $selectedCollectionID) {
+                            Text("Unfiled").tag(nil as UUID?)
+                            ForEach(availableCollections) { collection in
+                                Text(collection.name).tag(Optional(collection.id))
+                            }
                         }
-                    }
-                    Button("Create a custom collection") { showingNewCollection = true }
+                        .pickerStyle(.inline)
+                        Divider()
+                        Button {
+                            showingNewCollection = true
+                        } label: {
+                            Label("New Collection", systemImage: "plus")
+                        }
                         .disabled(!store.catalogReady)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(selectedCollectionID.flatMap { store.personalCollection(id: $0)?.name } ?? "Unfiled")
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.system(size: 11, weight: .semibold))
+                        }
+                        .foregroundStyle(ArchiveTheme.collectedRed)
+                    }
                 }
                 .font(ArchiveTheme.body(14))
 
-                PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                Button {
+                    choosingPhotoSource = true
+                } label: {
                     VStack(spacing: 18) {
                         Circle()
                             .fill(ArchiveTheme.collectedRed)
@@ -152,7 +200,7 @@ struct CreateFlowView: View {
                         VStack(spacing: 7) {
                             Text(sourceImage == nil ? "SELECT A PHOTO" : "CHOOSE A DIFFERENT PHOTO")
                                 .font(ArchiveTheme.heading(19))
-                            Text("Choose an image, then choose its shape and position.")
+                            Text("Take a photo or choose one from your library, then choose its shape and position.")
                                 .font(ArchiveTheme.body(13))
                                 .foregroundStyle(ArchiveTheme.catalogGray)
                                 .multilineTextAlignment(.center)
@@ -177,10 +225,11 @@ struct CreateFlowView: View {
                         .buttonStyle(ArchivePrimaryButtonStyle())
                 }
 
-                Text("SUPPORTED: PHOTOCARDS · BJD · ALBUMS · POSTERS")
+                Text("PHOTOCARDS · BJD · ALBUMS · POSTERS · OR ANYTHING YOU COLLECT")
                     .font(ArchiveTheme.label(9))
                     .tracking(0.7)
                     .foregroundStyle(ArchiveTheme.catalogGray)
+                    .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
             }
             .padding(20)
@@ -466,7 +515,14 @@ struct CreateFlowView: View {
         }
     }
 
-    /// The first collection type picked during setup, if any.
+    /// Keep every category chosen during setup available, even while its shelf is empty.
+    private var availableCollections: [PersonalCollection] {
+        let visibleIDs = Set(store.visibleCollections(including: selectedCollectionID).map(\.id))
+        let preferredIDs = Set(CollectingPreferences.categories(from: collectsRaw).map(PersonalCollection.defaultID))
+        return store.activeCollections.filter { visibleIDs.contains($0.id) || preferredIDs.contains($0.id) }
+    }
+
+    /// A fallback only when no destination collection has been selected.
     private var preferredCategory: CollectionCategory? {
         CollectingPreferences.categories(from: collectsRaw).first
     }
@@ -488,6 +544,42 @@ struct CreateFlowView: View {
             .foregroundStyle(ArchiveTheme.catalogGray)
     }
 
+    private func openCamera() {
+        guard CameraPicker.isAvailable else {
+            cameraAccessDenied = false
+            showCameraError = true
+            return
+        }
+        Task { @MainActor in
+            let granted: Bool
+            switch AVCaptureDevice.authorizationStatus(for: .video) {
+            case .authorized:
+                granted = true
+            case .notDetermined:
+                granted = await AVCaptureDevice.requestAccess(for: .video)
+            default:
+                granted = false
+            }
+            if granted {
+                showingCamera = true
+            } else {
+                cameraAccessDenied = true
+                showCameraError = true
+            }
+        }
+    }
+
+    private func usePhoto(_ image: UIImage, captureDate: Date?) {
+        sourceImage = image
+        croppedImageData = nil
+        selectedCategory = selectedCollectionID
+            .flatMap { store.personalCollection(id: $0)?.layout } ?? preferredCategory
+        suggestedDate = captureDate
+        resetCropAndAdjustments()
+        isLoadingPhoto = false
+        go(to: .cropAndCategory)
+    }
+
     private func loadPhoto(_ item: PhotosPickerItem?) {
         guard let item else { return }
         isLoadingPhoto = true
@@ -499,13 +591,7 @@ struct CreateFlowView: View {
                     throw PhotoLoadingError.invalidImage
                 }
                 await MainActor.run {
-                    sourceImage = image
-                    croppedImageData = nil
-                    selectedCategory = preferredCategory
-                    suggestedDate = PhotoMetadata.captureDate(from: data)
-                    resetCropAndAdjustments()
-                    isLoadingPhoto = false
-                    go(to: .cropAndCategory)
+                    usePhoto(image, captureDate: PhotoMetadata.captureDate(from: data))
                 }
             } catch {
                 await MainActor.run {
@@ -870,6 +956,56 @@ private final class ArchiveSoundPlayer {
             player?.play()
         } catch {
             print("Archive sound unavailable: \(error)")
+        }
+    }
+}
+
+// Shared with the profile photo editor.
+struct CameraPicker: UIViewControllerRepresentable {
+    @Environment(\.dismiss) private var dismiss
+    let onImagePicked: (UIImage) -> Void
+
+    // Written out so other files (like ProfileView) can create it.
+    init(onImagePicked: @escaping (UIImage) -> Void) {
+        self.onImagePicked = onImagePicked
+    }
+
+    static var isAvailable: Bool {
+        UIImagePickerController.isSourceTypeAvailable(.camera)
+    }
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = Self.isAvailable ? .camera : .photoLibrary
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        private let parent: CameraPicker
+
+        init(parent: CameraPicker) {
+            self.parent = parent
+        }
+
+        func imagePickerController(
+            _ picker: UIImagePickerController,
+            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+        ) {
+            if let image = info[.originalImage] as? UIImage {
+                parent.onImagePicked(image)
+            }
+            parent.dismiss()
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            parent.dismiss()
         }
     }
 }

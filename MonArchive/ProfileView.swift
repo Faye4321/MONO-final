@@ -11,6 +11,7 @@ struct ProfileView: View {
     @ObservedObject private var profileStore = ProfileStore.shared
 
     @State private var showingEditProfile = false
+    @State private var showingJoinCollection = false
     @State private var bioExpanded = false
     /// Bumped by the COLLECTIONS count to scroll down to My Collections.
     @State private var collectionsScrollRequest = 0
@@ -65,7 +66,7 @@ struct ProfileView: View {
                             .id(Self.myCollectionsAnchor)
                         sharedCollectionsSection
                         PastCollectionSection()
-                        // Sync details and Join collection sit at the bottom,
+                        // Sync details sit at the bottom,
                         // collapsed, so they don't crowd the profile (P05/P06).
                         CloudAccountPanel()
                     }
@@ -87,6 +88,10 @@ struct ProfileView: View {
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showingEditProfile) {
                 EditProfileView(profileStore: profileStore)
+            }
+            .sheet(isPresented: $showingJoinCollection) {
+                JoinSharedCollectionSheet()
+                    .environmentObject(socialStore)
             }
             .task { await profileStore.loadIfNeeded() }
             .onAppear {
@@ -619,6 +624,19 @@ struct ProfileView: View {
 
                 Spacer()
 
+                Button {
+                    showingJoinCollection = true
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(ArchiveTheme.collectedRed)
+                        .frame(width: 34, height: 34)
+                        .background(Color.white.opacity(0.72))
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Join a shared collection")
+
                 NavigationLink {
                     CreateSharedCollectionView()
                 } label: {
@@ -774,6 +792,7 @@ private struct ProfileSettingsView: View {
             } header: {
                 sectionHeader("ACCOUNT")
             }
+            .listRowBackground(Color.white)
 
             Section {
                 Picker(selection: $profileStore.defaultVisibility) {
@@ -795,6 +814,7 @@ private struct ProfileSettingsView: View {
                     .font(ArchiveTheme.body(11))
                     .foregroundStyle(ArchiveTheme.catalogGray)
             }
+            .listRowBackground(Color.white)
 
             Section {
                 Toggle(isOn: $hapticsEnabled) {
@@ -811,6 +831,7 @@ private struct ProfileSettingsView: View {
             } header: {
                 sectionHeader("APP")
             }
+            .listRowBackground(Color.white)
 
             Section {
                 ShareLink(item: store.archiveURL) {
@@ -827,6 +848,7 @@ private struct ProfileSettingsView: View {
                     .font(ArchiveTheme.body(11))
                     .foregroundStyle(ArchiveTheme.catalogGray)
             }
+            .listRowBackground(Color.white)
 
             Section {
                 HStack {
@@ -839,6 +861,7 @@ private struct ProfileSettingsView: View {
             } header: {
                 sectionHeader("ABOUT")
             }
+            .listRowBackground(Color.white)
 
             Section {
                 Button(role: .destructive) {
@@ -855,6 +878,7 @@ private struct ProfileSettingsView: View {
                     .contentShape(Rectangle())
                 }
             }
+            .listRowBackground(Color.white)
         }
         .confirmationDialog("Sign out of MONO?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
             Button("Sign out", role: .destructive) {
@@ -873,6 +897,8 @@ private struct ProfileSettingsView: View {
         .contentMargins(.bottom, MonoTabBar.height + 28, for: .scrollContent)
         .background(ArchiveTheme.ivory.ignoresSafeArea())
         .tint(ArchiveTheme.ink)
+        .foregroundStyle(ArchiveTheme.ink)
+        .environment(\.colorScheme, .light)
         .navigationTitle("SETTINGS")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
@@ -1010,6 +1036,9 @@ private struct EditProfileView: View {
     @State private var avatarPreview: UIImage?
     @State private var avatarChange: ProfileStore.AvatarChange = .keep
     @State private var photoItem: PhotosPickerItem?
+    @State private var choosingPhotoSource = false
+    @State private var showingLibrary = false
+    @State private var showingCamera = false
     @State private var isLoadingPhoto = false
     @State private var photoError: String?
 
@@ -1138,7 +1167,13 @@ private struct EditProfileView: View {
             }
 
             HStack(spacing: 10) {
-                PhotosPicker(selection: $photoItem, matching: .images) {
+                Button {
+                    if CameraPicker.isAvailable {
+                        choosingPhotoSource = true
+                    } else {
+                        showingLibrary = true
+                    }
+                } label: {
                     Text(avatarPreview == nil ? "ADD PHOTO" : "CHANGE PHOTO")
                         .font(ArchiveTheme.label(10))
                         .foregroundStyle(ArchiveTheme.ink)
@@ -1146,7 +1181,18 @@ private struct EditProfileView: View {
                         .frame(height: 36)
                         .background(Color.white.opacity(0.78), in: Capsule())
                 }
+                .buttonStyle(.plain)
                 .disabled(isLoadingPhoto || isSaving)
+                .confirmationDialog("Profile photo", isPresented: $choosingPhotoSource) {
+                    Button("Take Photo") { showingCamera = true }
+                    Button("Choose from Library") { showingLibrary = true }
+                    Button("Cancel", role: .cancel) {}
+                }
+                .photosPicker(isPresented: $showingLibrary, selection: $photoItem, matching: .images)
+                .fullScreenCover(isPresented: $showingCamera) {
+                    CameraPicker { image in useCameraPhoto(image) }
+                        .ignoresSafeArea()
+                }
 
                 if avatarPreview != nil {
                     Button {
@@ -1193,6 +1239,19 @@ private struct EditProfileView: View {
         } catch {
             photoError = ProfileServiceError.avatarUnreadable.localizedDescription
         }
+    }
+
+    private func useCameraPhoto(_ image: UIImage) {
+        photoError = nil
+        guard let data = image.jpegData(compressionQuality: 0.9),
+              let prepared = AvatarImage.prepare(data),
+              let preview = UIImage(data: prepared) else {
+            photoError = ProfileServiceError.avatarUnreadable.localizedDescription
+            return
+        }
+        photoItem = nil
+        avatarPreview = preview
+        avatarChange = .replace(prepared)
     }
 
     private func initials(for name: String) -> String {
@@ -1402,4 +1461,108 @@ private struct EditProfileField: View {
         .environmentObject(CollectionStore())
         .environmentObject(SocialStore())
         .environmentObject(CloudProfileStore())
+}
+
+
+private struct JoinSharedCollectionSheet: View {
+    @EnvironmentObject private var socialStore: SocialStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var invitation = ""
+    @State private var joinMessage: String?
+    @State private var joinFailed = false
+    @State private var joining = false
+    @State private var joinedSuccessfully = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("JOIN A SHARED COLLECTION")
+                        .font(ArchiveTheme.label(10))
+                        .tracking(0.6)
+                        .foregroundStyle(ArchiveTheme.catalogGray)
+                    TextField("Paste an invitation link or code", text: $invitation)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(ArchiveTheme.body(13))
+                        .padding(.horizontal, 12)
+                        .frame(height: 40)
+                        .background(Color.white.opacity(0.8), in: RoundedRectangle(cornerRadius: 10))
+                        .onChange(of: invitation) { _, _ in joinMessage = nil }
+                    Button {
+                        join()
+                    } label: {
+                        Text(joining ? "Joining…" : "Join collection")
+                            .font(ArchiveTheme.label(11))
+                            .foregroundStyle(Color.white)
+                            .padding(.horizontal, 16)
+                            .frame(height: 36)
+                            .background(ArchiveTheme.collectedRed.opacity(canJoin ? 1 : 0.4), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canJoin)
+                    if let joinMessage {
+                        Text(joinMessage)
+                            .font(ArchiveTheme.body(12))
+                            .foregroundStyle(joinFailed ? ArchiveTheme.collectedRed : Color.green)
+                    }
+                }
+                .padding(20)
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity, alignment: .center)
+            }
+            .background(ArchiveTheme.ivory.ignoresSafeArea())
+            .navigationTitle("Join Shared Collection")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { dismiss() }
+                        .foregroundStyle(ArchiveTheme.ink)
+                }
+            }
+        }
+        .preferredColorScheme(.light)
+        .alert("You're in!", isPresented: $joinedSuccessfully) {
+            Button("Done") { dismiss() }
+        } message: {
+            Text("You've successfully joined the shared collection. You can find it in Shared Collections.")
+        }
+    }
+
+    private var canJoin: Bool {
+        !joining && !invitation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func invitationToken(from raw: String) throws -> String {
+        let input = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pattern = #"(?i)(?:mono://collection\?invite=)?([0-9a-f]{64})(?![0-9a-f])"#
+        if input.count == 64, input.allSatisfy({ $0.isASCII && $0.isHexDigit }) {
+            return input.uppercased()
+        }
+        if let range = input.range(of: pattern, options: .regularExpression) {
+            let candidate = String(input[range])
+            if candidate.lowercased().hasPrefix("mono://collection?invite=") {
+                return String(candidate.suffix(64)).uppercased()
+            }
+        }
+        throw CollectionStore.CloudFailure.message("Paste a valid MONO invitation link or code.")
+    }
+
+    private func join() {
+        joining = true
+        joinMessage = nil
+        Task { @MainActor in
+            defer { joining = false }
+            do {
+                let token = try invitationToken(from: invitation)
+                try await socialStore.joinCollection(invitation: token)
+                joinFailed = false
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                joinedSuccessfully = true
+            } catch {
+                joinFailed = true
+                joinMessage = error.localizedDescription
+            }
+        }
+    }
 }

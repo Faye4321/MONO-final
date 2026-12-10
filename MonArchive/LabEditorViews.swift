@@ -57,10 +57,13 @@ struct LabEditorView: View {
                     .presentationDetents([.medium, .large])
             case .collection:
                 NavigationStack {
-                    LabCollectionPickerView(provider: collectionProvider, onBack: { self.panel = nil }) { items in
-                        Task { await addCollectionItems(items) }
+                    LabAddObjectsFlow(provider: collectionProvider, onCancel: { self.panel = nil }) { items, elements in
+                        addCollectionItems(items, elements: elements)
                     }
                 }
+                .background(BrandColor.archiveIvory.ignoresSafeArea())
+                .foregroundStyle(BrandColor.inkBlack)
+                .environment(\.colorScheme, .light)
             }
         }
         .overlay(alignment: .top) {
@@ -149,10 +152,9 @@ struct LabEditorView: View {
         .buttonStyle(.plain)
     }
 
-    private func addCollectionItems(_ items: [LabCollectionItem]) async {
-        for item in items {
-            let output = (try? await LabCutoutService.removeBackground(from: item.image)) ?? item.image
-            let element = LabElement(type: .image, name: item.name, imageData: output.pngData(), detail: item.archiveLabel)
+    private func addCollectionItems(_ items: [LabCollectionItem], elements: [LabElement]) {
+        // Elements already hold the ORIGINAL or CUTOUT version the user chose.
+        for element in elements {
             store.addElement(element)
         }
         store.project.palette = LabPaletteExtractor.colors(from: items.map(\.image))
@@ -738,6 +740,8 @@ private extension Color {
         let uiColor = UIColor(self)
         var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
         uiColor.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
-        return (UInt32(red * 255) << 16) | (UInt32(green * 255) << 8) | UInt32(blue * 255)
+        // Round (not truncate) so a color converts back to the same hex value.
+        func channel(_ value: CGFloat) -> UInt32 { UInt32((min(max(value, 0), 1) * 255).rounded()) }
+        return (channel(red) << 16) | (channel(green) << 8) | channel(blue)
     }
 }

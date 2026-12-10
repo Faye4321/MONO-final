@@ -26,6 +26,8 @@ struct MonArchiveApp: App {
     var body: some Scene {
         WindowGroup {
             AppRootView()
+                // Always use the light palette, regardless of the phone's Dark Mode setting.
+                .preferredColorScheme(.light)
                 .environmentObject(store)
                 .environmentObject(socialStore)
                 .environmentObject(profileStore)

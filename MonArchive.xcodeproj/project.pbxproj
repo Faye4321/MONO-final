@@ -98,6 +98,12 @@
 		B10000000000000000000031 /* archive_photocard.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = archive_photocard.wav; sourceTree = "<group>"; };
 		B10000000000000000000032 /* archive_poster.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = archive_poster.wav; sourceTree = "<group>"; };
 		B10000000000000000000033 /* archive_vinyl.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = archive_vinyl.wav; sourceTree = "<group>"; };
+		C42000000000000000000001 /* ExploreComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreComponents.swift; sourceTree = "<group>"; };
+		C42000000000000000000002 /* ExploreCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreCore.swift; sourceTree = "<group>"; };
+		C42000000000000000000003 /* ExploreRepositories.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreRepositories.swift; sourceTree = "<group>"; };
+		C42000000000000000000004 /* ExploreSearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreSearchView.swift; sourceTree = "<group>"; };
+		C42000000000000000000005 /* ExploreStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreStore.swift; sourceTree = "<group>"; };
+		C42000000000000000000006 /* ExplorePreviewData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExplorePreviewData.swift; sourceTree = "<group>"; };
 		D10C68B349B5E90FA3E3CECA /* Memory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Memory.swift; sourceTree = "<group>"; };
 		D10C7BAA670C2A567AD28E0F /* MomentEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MomentEditorView.swift; sourceTree = "<group>"; };
 		D12F7357CB3B95C72F19FC83 /* OnboardingFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingFlow.swift; sourceTree = "<group>"; };
@@ -115,12 +121,6 @@
 		D1CB15D5D6E8BDD509BF673C /* LabFlowViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LabFlowViews.swift; sourceTree = "<group>"; };
 		D1CE4041509962369890D0F0 /* CollectionCalendarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionCalendarView.swift; sourceTree = "<group>"; };
 		D1D43F1EDC96E150862C6B9B /* LabModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LabModels.swift; sourceTree = "<group>"; };
-		C42000000000000000000001 /* ExploreComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreComponents.swift; sourceTree = "<group>"; };
-		C42000000000000000000002 /* ExploreCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreCore.swift; sourceTree = "<group>"; };
-		C42000000000000000000003 /* ExploreRepositories.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreRepositories.swift; sourceTree = "<group>"; };
-		C42000000000000000000004 /* ExploreSearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreSearchView.swift; sourceTree = "<group>"; };
-		C42000000000000000000005 /* ExploreStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreStore.swift; sourceTree = "<group>"; };
-		C42000000000000000000006 /* ExplorePreviewData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExplorePreviewData.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -143,6 +143,19 @@
 			children = (
 			);
 			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		C43000000000000000000001 /* Explore */ = {
+			isa = PBXGroup;
+			children = (
+				C42000000000000000000006 /* ExplorePreviewData.swift */,
+				C42000000000000000000001 /* ExploreComponents.swift */,
+				C42000000000000000000002 /* ExploreCore.swift */,
+				C42000000000000000000003 /* ExploreRepositories.swift */,
+				C42000000000000000000004 /* ExploreSearchView.swift */,
+				C42000000000000000000005 /* ExploreStore.swift */,
+			);
+			path = Explore;
 			sourceTree = "<group>";
 		};
 		D10000000000000000000001 = {
@@ -215,19 +228,6 @@
 				B10000000000000000000000 /* MonArchive.app */,
 			);
 			name = Products;
-			sourceTree = "<group>";
-		};
-		C43000000000000000000001 /* Explore */ = {
-			isa = PBXGroup;
-			children = (
-				C42000000000000000000006 /* ExplorePreviewData.swift */,
-				C42000000000000000000001 /* ExploreComponents.swift */,
-				C42000000000000000000002 /* ExploreCore.swift */,
-				C42000000000000000000003 /* ExploreRepositories.swift */,
-				C42000000000000000000004 /* ExploreSearchView.swift */,
-				C42000000000000000000005 /* ExploreStore.swift */,
-			);
-			path = Explore;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -457,8 +457,10 @@
 		110000000000000000000003 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = TDRLRWQV9N;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = MonArchive/Info.plist;
@@ -469,8 +471,7 @@
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 1.0;
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				PRODUCT_BUNDLE_IDENTIFIER = com.yufei.monarchive5333;
+				PRODUCT_BUNDLE_IDENTIFIER = com.monoarchive.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
@@ -481,8 +482,10 @@
 		110000000000000000000004 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = TDRLRWQV9N;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = MonArchive/Info.plist;
@@ -493,8 +496,7 @@
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 1.0;
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				PRODUCT_BUNDLE_IDENTIFIER = com.yufei.monarchive5333;
+				PRODUCT_BUNDLE_IDENTIFIER = com.monoarchive.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;

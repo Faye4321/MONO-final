@@ -51,6 +51,13 @@ struct AppRootView: View {
     @AppStorage(AppTourReplay.key) private var replayTourRequested = false
     @State private var isReplayingTour = false
 
+    init() {
+        let isSignedIn = Auth.auth().currentUser != nil
+        let hasCompletedOnboarding = UserDefaults.standard.bool(forKey: "mono.didCompleteOnboarding")
+        // Existing signed-in accounts also skip the intro if the local flag is missing.
+        _route = State(initialValue: isSignedIn ? .app : (hasCompletedOnboarding ? .welcome : .splash))
+    }
+
     var body: some View {
         ZStack {
             BrandColor.archiveIvory.ignoresSafeArea()
@@ -453,6 +460,7 @@ private struct AuthenticationView: View {
             .padding(.vertical, 22)
         }
         .scrollDismissesKeyboard(.interactively)
+        .environment(\.colorScheme, .light)
     }
 }
 
@@ -484,6 +492,7 @@ private struct MonoTextField: View {
             }
             .focused(focus, equals: field)
             .monoBody(16)
+            .foregroundStyle(BrandColor.inkBlack)
             .padding(.horizontal, 16)
             .frame(height: 56)
             .background(Color.white.opacity(0.72), in: RoundedRectangle(cornerRadius: 16))

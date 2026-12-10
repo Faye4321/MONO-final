@@ -32,17 +32,13 @@ enum CloudStorage {
 import SwiftUI
 
 /// Profile ▸ Cloud & shared collections. Sits at the bottom of Profile,
-/// collapsed to a one-line status; details, retry and Join collection are
+/// collapsed to a one-line status; details and retry are
 /// inside. Sign out lives in Settings. (Chloe's P05–P09.)
 struct CloudAccountPanel: View {
     @EnvironmentObject private var store: CollectionStore
     @EnvironmentObject private var socialStore: SocialStore
     @EnvironmentObject private var profileStore: CloudProfileStore
     @State private var expanded = false
-    @State private var invitation = ""
-    @State private var joinMessage: String?
-    @State private var joinFailed = false
-    @State private var joining = false
     @State private var retrying = false
     @State private var confirmImport = false
 
@@ -108,7 +104,7 @@ struct CloudAccountPanel: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Cloud and shared collections, \(summary.title)")
-            .accessibilityHint(expanded ? "Hides details" : "Shows sync details and Join collection")
+            .accessibilityHint(expanded ? "Hides details" : "Shows sync details")
 
             if expanded { details.padding(.top, 14) }
         }
@@ -162,42 +158,8 @@ struct CloudAccountPanel: View {
                     .font(ArchiveTheme.body(13))
             }
 
-            Divider()
 
-            Text("JOIN A SHARED COLLECTION")
-                .font(ArchiveTheme.label(10))
-                .tracking(0.6)
-                .foregroundStyle(ArchiveTheme.catalogGray)
-            TextField("Paste an invitation link or code", text: $invitation)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .font(ArchiveTheme.body(13))
-                .padding(.horizontal, 12)
-                .frame(height: 40)
-                .background(Color.white.opacity(0.8), in: RoundedRectangle(cornerRadius: 10))
-                .onChange(of: invitation) { _, _ in joinMessage = nil }
-            Button {
-                join()
-            } label: {
-                Text(joining ? "Joining…" : "Join collection")
-                    .font(ArchiveTheme.label(11))
-                    .foregroundStyle(Color.white)
-                    .padding(.horizontal, 16)
-                    .frame(height: 36)
-                    .background(ArchiveTheme.collectedRed.opacity(canJoin ? 1 : 0.4), in: Capsule())
-            }
-            .buttonStyle(.plain)
-            .disabled(!canJoin)
-            if let joinMessage {
-                Text(joinMessage)
-                    .font(ArchiveTheme.body(12))
-                    .foregroundStyle(joinFailed ? ArchiveTheme.collectedRed : Color.green)
-            }
         }
-    }
-
-    private var canJoin: Bool {
-        !joining && !invitation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private func retry() {
@@ -211,22 +173,7 @@ struct CloudAccountPanel: View {
         }
     }
 
-    private func join() {
-        joining = true
-        joinMessage = nil
-        Task { @MainActor in
-            defer { joining = false }
-            do {
-                try await socialStore.joinCollection(invitation: invitation)
-                invitation = ""
-                joinFailed = false
-                joinMessage = "Joined. It's in Shared Collections above."
-            } catch {
-                joinFailed = true
-                joinMessage = error.localizedDescription
-            }
-        }
-    }
+
 }
 
 /// Account-owned profile data shared by Profile and registration.

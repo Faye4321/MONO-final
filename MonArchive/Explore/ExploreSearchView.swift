@@ -144,6 +144,7 @@ struct ExplorePickDetailView: View {
                     } label: {
                         Label("Check listing on eBay", systemImage: "arrow.up.right")
                             .font(.headline).frame(maxWidth: .infinity, minHeight: 48)
+                            .foregroundStyle(.white)
                     }
                     .buttonStyle(.borderedProminent).tint(BrandColor.inkBlack)
                     .accessibilityIdentifier("explore.openListing")
